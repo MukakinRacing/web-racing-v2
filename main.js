@@ -104,10 +104,10 @@ addEventListener('keydown', e => { if (KM[e.key]) { if (KM[e.key] === 'B' && !e.
 addEventListener('keyup', e => { if (KM[e.key]) key[KM[e.key]] = 0; });
 
 // ---------- 車の状態 ----------
-const car = new Car(); let idx = N - 8, ready = false, simT = 0, lapStart = null, lastLap = 0, bestLap = 0, lapNo = 0;
+const car = new Car(); let idx = N - 8, ready = false, simT = 0, lapStart = null, lastLap = 0, bestLap = 0, lapNo = 0, camYaw = 0;
 function resetCar(atStart) { // 今の位置のコース上(またはスタート位置)に戻す
   const i = atStart ? N - 8 : idx, p = pts[i], t = track.t[i]; idx = i; sIn = 0; rev = false;
-  car.reset(p.x, p.z, Math.atan2(t.x, t.z));
+  car.reset(p.x, p.z, Math.atan2(t.x, t.z)); camYaw = car.yaw; // カメラも車の向きに合わせる
 }
 resetCar(true);
 $('bReset').onclick = () => resetCar();
@@ -166,8 +166,11 @@ function buildCar(model) {
   }
 }
 // ---------- 画面(タイトル → コース選択 → 車選択 → レース) ----------
-const COURSES = [{ name: 'サンデーサーキット' }]; // コースを増やす時は、ここに足す(今は1つ)
-const CARS = [{ name: '911 GT3 R' }];             // 車を増やす時は、ここに足す(今は1台)
+let trackLen = 0; for (let i = 0; i < N; i++) trackLen += Math.hypot(pts[i].x - pts[(i + 1) % N].x, pts[i].z - pts[(i + 1) % N].z);
+const SOON = { locked: true, head: '準備中', name: '???', sub: '', label: 'COMING SOON', value: '— —' }; // 準備中のカード(要らなければ下の配列から消す)
+// head=カード上の見出し / name=名前 / sub=名前の下の小さい文字 / label,value=カード下の情報
+const COURSES = [{ head: 'サーキット', name: 'サンデーサーキット', sub: '時計回り', label: '全長', value: (trackLen / 1000).toFixed(1) + ' km' }, SOON, SOON]; // コースを増やす時は、ここに足す
+const CARS = [{ head: 'GT3クラス', name: '911 GT3 R', sub: '', label: '駆動方式 / 車重', value: 'RR / 1,300 kg' }, SOON, SOON];                     // 車を増やす時は、ここに足す
 let phase = 'title', waiting = false;
 const scr = { title: $('scrTitle'), course: $('scrCourse'), car: $('scrCar') };
 function go(p) { // 画面を切り替える。'race' でレース開始
@@ -181,19 +184,23 @@ function startRace() { // レース開始(車の準備ができていなけれ�
   waiting = false; msg.style.display = 'none';
   resetCar(true); simT = 0; lapStart = null; lapNo = 0; lastLap = 0; bestLap = 0; acc = 0; last = performance.now();
 }
-function makeCards(listEl, list, onPick) { // 「画像 + 名前」のカード(押せる)を並べる
-  return list.map(item => {
-    const b = document.createElement('button'), box = document.createElement('div'), nm = document.createElement('div');
-    b.className = 'card'; box.className = 'img'; nm.className = 'nm'; nm.textContent = item.name; b.append(box, nm); listEl.append(b);
-    b.onclick = () => onPick(item);
+function makeCards(listEl, list, onPick) { // GT7風の縦長カード(上:見出し / 画像 / 名前 / 下:情報)を横に並べる。最初のカードが選択中の見た目
+  return list.map((it, i) => {
+    const b = document.createElement('button');
+    b.className = 'cd' + (i === 0 ? ' focus' : '') + (it.locked ? ' lock' : '');
+    b.innerHTML = '<div class="hd"></div><div class="im"></div><div class="bd"><div class="nm"></div><div class="sub"></div></div><div class="ft"><small></small><b></b></div>';
+    const q = k => b.querySelector(k), box = q('.im');
+    q('.hd').textContent = it.head; q('.nm').textContent = it.name; q('.sub').textContent = it.sub; q('.ft small').textContent = it.label; q('.ft b').textContent = it.value;
+    if (it.locked) box.textContent = '🔒'; else b.onclick = () => onPick(it);
+    listEl.append(b);
     return { box, setImage: el => { box.textContent = ''; box.append(el); } };
   });
 }
 function drawMap(P) { // コースの形(中心線)から、上から見たコースマップを描く
-  const cv = document.createElement('canvas'), W = cv.width = 640, H = cv.height = 360, g = cv.getContext('2d');
+  const cv = document.createElement('canvas'), W = cv.width = 640, H = cv.height = 480, g = cv.getContext('2d');
   let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9;
   for (const p of P) { x0 = Math.min(x0, p.x); x1 = Math.max(x1, p.x); z0 = Math.min(z0, p.z); z1 = Math.max(z1, p.z); }
-  const s = Math.min((W - 80) / (x1 - x0), (H - 80) / (z1 - z0));
+  const s = Math.min((W - 70) / (x1 - x0), (H - 70) / (z1 - z0));
   const X = p => (p.x - (x0 + x1) / 2) * s + W / 2, Z = p => (p.z - (z0 + z1) / 2) * s + H / 2;
   g.fillStyle = '#1f2d26'; g.fillRect(0, 0, W, H); g.lineJoin = g.lineCap = 'round';
   const path = () => { g.beginPath(); P.forEach((p, i) => i ? g.lineTo(X(p), Z(p)) : g.moveTo(X(p), Z(p))); g.closePath(); };
@@ -206,17 +213,17 @@ function drawMap(P) { // コースの形(中心線)から、上から見たコ�
   return cv;
 }
 function makeThumb() { // 読み込んだ3Dモデルから、車の画像を作る
-  const W = 1280, H = 720, out = document.createElement('canvas'); out.width = 640; out.height = 360;
+  const W = 1280, H = 960, out = document.createElement('canvas'); out.width = 640; out.height = 480;
   const sc = new THREE.Scene(); sc.background = new THREE.Color(0x232d3b);
   sc.add(new THREE.HemisphereLight(0xdfe9ff, 0x2a3038, 1.4));
   const dl = new THREE.DirectionalLight(0xffffff, 2.8); dl.position.set(5, 7, 6); sc.add(dl);
-  const cm = new THREE.PerspectiveCamera(22, W / H, 0.5, 80); cm.position.set(5.6, 1.45, 6.4); cm.lookAt(0, 0.6, 0.2); // 左前から見た角度
+  const cm = new THREE.PerspectiveCamera(28, W / H, 0.5, 80); cm.position.set(5.6, 1.45, 6.4); cm.lookAt(0, 0.6, 0.2); // 左前から見た角度
   const p0 = carObj.position.clone(), r0 = carObj.rotation.clone();
   carObj.position.set(0, 0, 0); carObj.rotation.set(0, 0, 0, 'YXZ');
   wheels.forEach(w => { w.piv.rotation.y = 0; w.spin.rotation.x = 0; if (w.blur) w.blur.visible = false; if (w.rim) w.rim.visible = true; });
   scene.remove(carObj); sc.add(carObj);
   renderer.setPixelRatio(1); renderer.setSize(W, H, false); renderer.render(sc, cm);
-  const g = out.getContext('2d'); g.imageSmoothingQuality = 'high'; g.drawImage(renderer.domElement, 0, 0, 640, 360); // 2倍で描いて縮小(ギザギザ対策)
+  const g = out.getContext('2d'); g.imageSmoothingQuality = 'high'; g.drawImage(renderer.domElement, 0, 0, 640, 480); // 2倍で描いて縮小(ギザギザ対策)
   sc.remove(carObj); scene.add(carObj); carObj.position.copy(p0); carObj.rotation.copy(r0);
   renderer.setPixelRatio(pr); fit();
   return out;
@@ -267,7 +274,6 @@ function showCar(dt) {
     const fast = Math.abs(car.w[i]) > 60; if (w.blur) w.blur.visible = fast; if (w.rim) w.rim.visible = !fast;
   });
 }
-let camYaw = 0;
 function showCam(dt) {
   camYaw += Math.atan2(Math.sin(car.yaw - camYaw), Math.cos(car.yaw - camYaw)) * Math.min(1, dt * 4);
   const fx = Math.sin(camYaw), fz = Math.cos(camYaw), sp = Math.min(Math.abs(car.kmh), 300), d = 6.6 + sp * 0.006;
