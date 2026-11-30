@@ -12,7 +12,7 @@ canvas{display:block;position:fixed;inset:0}
 #spd{font-size:60px;font-weight:700;line-height:1}#spd small{font-size:20px}
 #rpm{width:230px;height:8px;background:#0007;margin:6px 0}#rpmb{height:100%;width:0;background:#4fd}
 #gear,#lap{font-size:18px;white-space:pre;line-height:1.4}
-#msg{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:#000d;font-size:20px;text-align:center;padding:24px;white-space:pre-wrap;z-index:9}
+#msg{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:#000d;font-size:20px;text-align:center;padding:24px;white-space:pre-wrap;z-index:50}
 button{font:inherit;color:#fff;border:2px solid #fff8;background:#fff3;-webkit-tap-highlight-color:transparent;touch-action:none}
 button.on{background:#fffb;color:#000}
 .b{position:fixed;bottom:calc(22px + env(safe-area-inset-bottom));width:120px;height:120px;border-radius:26px;font-size:30px;font-weight:700}
@@ -21,6 +21,20 @@ button.on{background:#fffb;color:#000}
 #bB{right:calc(156px + env(safe-area-inset-right));background:#c0303099}
 #tools{position:fixed;right:calc(14px + env(safe-area-inset-right));top:calc(10px + env(safe-area-inset-top));display:flex;gap:8px}
 #tools button{padding:8px 12px;border-radius:12px;font-size:15px}
+body.menu #hud,body.menu #tools,body.menu #swh,body.menu .b,body.menu #panel{display:none!important}
+.scr{position:fixed;inset:0;z-index:20;display:none;flex-direction:column;align-items:center;justify-content:center;gap:22px;padding:24px;box-sizing:border-box;overflow:auto;background:linear-gradient(160deg,#0a1020,#1a2a48 55%,#0a1020);text-align:center;touch-action:manipulation}
+.scr h1{margin:0;font-size:min(13vw,104px);font-style:italic;font-weight:900;letter-spacing:.02em;text-shadow:0 4px 24px #000a}
+.scr h1 span{color:#ff3b30}
+.scr h2{margin:0;font-size:28px;letter-spacing:.2em}
+.big:disabled{opacity:.4}
+.big{font-size:28px;font-weight:800;padding:16px 64px;border-radius:44px;background:#e8222b;border:2px solid #fff}
+#loadNote{min-height:24px;font-size:15px;opacity:.75}
+.cards{display:flex;gap:18px;flex-wrap:wrap;justify-content:center}
+.card{width:min(84vw,560px);padding:14px;border-radius:20px;background:#ffffff14;border:2px solid #fff5}
+.card .img{width:100%;aspect-ratio:16/9;display:flex;align-items:center;justify-content:center;border-radius:12px;overflow:hidden;background:#0006;font-size:18px}
+.card .img canvas{width:100%;height:100%;display:block}
+.card .nm{font-size:28px;font-weight:800;margin-top:12px}
+.back{position:absolute;left:18px;top:14px;padding:10px 18px;border-radius:14px;font-size:16px}
 #swh{position:fixed;left:50%;top:calc(10px + env(safe-area-inset-top));transform:translateX(-50%);text-align:center;pointer-events:none;text-shadow:0 1px 4px #000;font-size:15px}
 #swi{width:50px;height:50px;box-sizing:border-box;border:6px solid #fffd;border-radius:50%;margin:0 auto 2px;position:relative;background:#0003}
 #swi:before{content:"";position:absolute;left:0;right:0;top:50%;height:6px;margin-top:-3px;background:#fffd}
@@ -35,7 +49,7 @@ button.on{background:#fffb;color:#000}
 <body>
 <div id="hud"><div id="spd">0<small> km/h</small></div><div id="rpm"><div id="rpmb"></div></div><div id="gear">GEAR 1</div><div id="lap"></div></div>
 <div id="swh"><div id="swi"><i></i></div><div id="swd">0°</div></div>
-<div id="tools"><button id="bAs">⚙ アシスト</button><button id="bReset">RESET</button></div>
+<div id="tools"><button id="bAs">⚙ アシスト</button><button id="bReset">RESET</button><button id="bMenu">MENU</button></div>
 <div id="panel">
 <label><input type="checkbox" id="aTC" checked>TCS(トラクションコントロール)</label>
 <label><input type="checkbox" id="aABS" checked>ABS</label>
@@ -44,7 +58,10 @@ button.on{background:#fffb;color:#000}
 </div>
 <button class="b" id="bL">◀</button><button class="b" id="bR">▶</button>
 <button class="b" id="bB">BRAKE</button><button class="b" id="bG">GAS</button><button class="b" id="bH">サイド</button>
-<div id="msg">読み込み中…</div>
+<div id="msg" style="display:none"></div>
+<div id="scrTitle" class="scr" style="display:flex"><h1>Web-<span>Racing</span></h1><button class="big" id="btnStart" disabled>START</button><div id="loadNote"></div></div>
+<div id="scrCourse" class="scr"><button class="back" data-to="title">◀ 戻る</button><h2>コース選択</h2><div class="cards" id="courseList"></div></div>
+<div id="scrCar" class="scr"><button class="back" data-to="course">◀ 戻る</button><h2>車選択</h2><div class="cards" id="carList"></div></div>
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
 <script>
 // iPadの拡大(ダブルタップ・ピンチ)を無効にする
@@ -61,7 +78,7 @@ button.on{background:#fffb;color:#000}
 <script>
 // main.js が動き出さなかった場合(通信エラーやiPadOSが古い等)の案内
 setTimeout(function () {
-  if (!window.__ok) document.getElementById('msg').textContent = '起動に失敗しました。\n通信状況を確認し、iPadOSが16.4以上か確認してください。\n(main.js / physics.js が同じ場所にあるかも確認)';
+  if (!window.__ok) { var m = document.getElementById('msg'); m.style.display = 'flex'; m.textContent = '起動に失敗しました。\n通信状況を確認し、iPadOSが16.4以上か確認してください。\n(main.js / physics.js が同じ場所にあるかも確認)'; }
 }, 8000);
 </script>
 </body>
