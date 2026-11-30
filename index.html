@@ -7,7 +7,7 @@
 <title>Web Racing</title>
 <style>
 html,body{margin:0;height:100%;overflow:hidden;background:#000;color:#fff;font-family:-apple-system,sans-serif;touch-action:manipulation;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
-canvas{display:block;position:fixed;inset:0}
+body>canvas{display:block;position:fixed;inset:0}
 #hud{position:fixed;left:calc(16px + env(safe-area-inset-left));top:calc(10px + env(safe-area-inset-top));text-shadow:0 1px 4px #000;pointer-events:none}
 #spd{font-size:60px;font-weight:700;line-height:1}#spd small{font-size:20px}
 #rpm{width:230px;height:8px;background:#0007;margin:6px 0}#rpmb{height:100%;width:0;background:#4fd}
@@ -22,19 +22,32 @@ button.on{background:#fffb;color:#000}
 #tools{position:fixed;right:calc(14px + env(safe-area-inset-right));top:calc(10px + env(safe-area-inset-top));display:flex;gap:8px}
 #tools button{padding:8px 12px;border-radius:12px;font-size:15px}
 body.menu #hud,body.menu #tools,body.menu #swh,body.menu .b,body.menu #panel{display:none!important}
-.scr{position:fixed;inset:0;z-index:20;display:none;flex-direction:column;align-items:center;justify-content:center;gap:22px;padding:24px;box-sizing:border-box;overflow:auto;background:linear-gradient(160deg,#0a1020,#1a2a48 55%,#0a1020);text-align:center;touch-action:manipulation}
+.scr{position:fixed;inset:0;z-index:20;display:none;flex-direction:column;align-items:center;justify-content:center;gap:22px;padding:24px 0;box-sizing:border-box;overflow:auto;background:linear-gradient(160deg,#0a1020,#1a2a48 55%,#0a1020);text-align:center;touch-action:manipulation}
 .scr h1{margin:0;font-size:min(13vw,104px);font-style:italic;font-weight:900;letter-spacing:.02em;text-shadow:0 4px 24px #000a}
 .scr h1 span{color:#ff3b30}
-.scr h2{margin:0;font-size:28px;letter-spacing:.2em}
+.scr h2{position:absolute;top:24px;left:0;right:0;margin:0;font-size:26px;letter-spacing:.25em;text-shadow:0 2px 12px #000}
 .big:disabled{opacity:.4}
 .big{font-size:28px;font-weight:800;padding:16px 64px;border-radius:44px;background:#e8222b;border:2px solid #fff}
 #loadNote{min-height:24px;font-size:15px;opacity:.75}
-.cards{display:flex;gap:18px;flex-wrap:wrap;justify-content:center}
-.card{width:min(84vw,560px);padding:14px;border-radius:20px;background:#ffffff14;border:2px solid #fff5}
-.card .img{width:100%;aspect-ratio:16/9;display:flex;align-items:center;justify-content:center;border-radius:12px;overflow:hidden;background:#0006;font-size:18px}
-.card .img canvas{width:100%;height:100%;display:block}
-.card .nm{font-size:28px;font-weight:800;margin-top:12px}
 .back{position:absolute;left:18px;top:14px;padding:10px 18px;border-radius:14px;font-size:16px}
+.deck{display:flex;align-items:center;gap:22px;overflow-x:auto;width:100%;box-sizing:border-box;padding:56px 40px 76px;touch-action:pan-x;-webkit-overflow-scrolling:touch}
+.deck>:first-child{margin-left:auto}.deck>:last-child{margin-right:auto}
+.cd{--h:min(62vh,520px);flex:none;width:calc(var(--h)*.66);height:var(--h);display:flex;flex-direction:column;padding:0;border-radius:14px;overflow:hidden;background:#1b2027;border:2px solid #fff3;box-shadow:0 14px 40px #0008;color:#fff;text-align:center;font:inherit;filter:brightness(.8);transition:transform .15s,box-shadow .15s,filter .15s;touch-action:pan-x}
+.cd.focus{transform:scale(1.06);border-color:#9cc7ff;box-shadow:0 0 0 3px #9cc7ff55,0 20px 60px #000b;filter:none}
+.cd:not(.lock):hover{filter:none}
+.cd:not(.lock):active{transform:scale(1.02)}
+.cd .hd{flex:none;background:#d9dce2;color:#222;font-weight:800;font-size:15px;padding:9px 6px;letter-spacing:.06em}
+.cd .im{flex:none;aspect-ratio:4/3;width:100%;background:#0006;display:flex;align-items:center;justify-content:center;font-size:18px;overflow:hidden}
+.cd .im canvas{position:static;width:100%;height:100%;object-fit:cover;display:block}
+.cd .bd{flex:1;min-height:0;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:6px 10px;background:linear-gradient(#2a3140,#1b2027)}
+.cd .nm{font-size:clamp(20px,3.3vh,28px);font-weight:900}
+.cd .sub{font-size:13px;opacity:.7;margin-top:6px}
+.cd .sub:empty{display:none}
+.cd .ft{flex:none;background:#12151a;padding:10px 6px 13px}
+.cd .ft small{display:block;font-size:12px;opacity:.65;margin-bottom:2px}
+.cd .ft b{font-size:clamp(16px,2.7vh,22px)}
+.cd.lock{filter:grayscale(1) brightness(.55)}
+.cd.lock .im{font-size:44px}
 #swh{position:fixed;left:50%;top:calc(10px + env(safe-area-inset-top));transform:translateX(-50%);text-align:center;pointer-events:none;text-shadow:0 1px 4px #000;font-size:15px}
 #swi{width:50px;height:50px;box-sizing:border-box;border:6px solid #fffd;border-radius:50%;margin:0 auto 2px;position:relative;background:#0003}
 #swi:before{content:"";position:absolute;left:0;right:0;top:50%;height:6px;margin-top:-3px;background:#fffd}
@@ -60,8 +73,8 @@ body.menu #hud,body.menu #tools,body.menu #swh,body.menu .b,body.menu #panel{dis
 <button class="b" id="bB">BRAKE</button><button class="b" id="bG">GAS</button><button class="b" id="bH">サイド</button>
 <div id="msg" style="display:none"></div>
 <div id="scrTitle" class="scr" style="display:flex"><h1>Web-<span>Racing</span></h1><button class="big" id="btnStart" disabled>START</button><div id="loadNote"></div></div>
-<div id="scrCourse" class="scr"><button class="back" data-to="title">◀ 戻る</button><h2>コース選択</h2><div class="cards" id="courseList"></div></div>
-<div id="scrCar" class="scr"><button class="back" data-to="course">◀ 戻る</button><h2>車選択</h2><div class="cards" id="carList"></div></div>
+<div id="scrCourse" class="scr"><button class="back" data-to="title">◀ 戻る</button><h2>コース選択</h2><div class="deck" id="courseList"></div></div>
+<div id="scrCar" class="scr"><button class="back" data-to="course">◀ 戻る</button><h2>車選択</h2><div class="deck" id="carList"></div></div>
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
 <script>
 // iPadの拡大(ダブルタップ・ピンチ)を無効にする
