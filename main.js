@@ -164,12 +164,83 @@ function buildCar(model) {
     const fr = re => find(re, W[k].wh);
     wheels.push({ piv, spin, rim: fr(new RegExp('^RIM_' + k)), blur: fr(/^RIM_BLUR/) }); // 高速時はブラー用ホイールに切替
   }
-  ready = true; resetCar(true); msg.style.display = 'none';
 }
+// ---------- 画面(タイトル → コース選択 → 車選択 → レース) ----------
+const COURSES = [{ name: 'サンデーサーキット' }]; // コースを増やす時は、ここに足す(今は1つ)
+const CARS = [{ name: '911 GT3 R' }];             // 車を増やす時は、ここに足す(今は1台)
+let phase = 'title', waiting = false;
+const scr = { title: $('scrTitle'), course: $('scrCourse'), car: $('scrCar') };
+function go(p) { // 画面を切り替える。'race' でレース開始
+  phase = p; waiting = false;
+  for (const k in scr) scr[k].style.display = (k === p) ? 'flex' : 'none';
+  document.body.classList.toggle('menu', p !== 'race');
+  if (p === 'race') startRace(); else { for (const k in key) key[k] = 0; rev = false; }
+}
+function startRace() { // レース開始(車の準備ができていなければ、できるまで待つ)
+  if (!ready) { waiting = true; msg.style.display = 'flex'; msg.textContent = '車を読み込み中…'; return; }
+  waiting = false; msg.style.display = 'none';
+  resetCar(true); simT = 0; lapStart = null; lapNo = 0; lastLap = 0; bestLap = 0; acc = 0; last = performance.now();
+}
+function makeCards(listEl, list, onPick) { // 「画像 + 名前」のカード(押せる)を並べる
+  return list.map(item => {
+    const b = document.createElement('button'), box = document.createElement('div'), nm = document.createElement('div');
+    b.className = 'card'; box.className = 'img'; nm.className = 'nm'; nm.textContent = item.name; b.append(box, nm); listEl.append(b);
+    b.onclick = () => onPick(item);
+    return { box, setImage: el => { box.textContent = ''; box.append(el); } };
+  });
+}
+function drawMap(P) { // コースの形(中心線)から、上から見たコースマップを描く
+  const cv = document.createElement('canvas'), W = cv.width = 640, H = cv.height = 360, g = cv.getContext('2d');
+  let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9;
+  for (const p of P) { x0 = Math.min(x0, p.x); x1 = Math.max(x1, p.x); z0 = Math.min(z0, p.z); z1 = Math.max(z1, p.z); }
+  const s = Math.min((W - 80) / (x1 - x0), (H - 80) / (z1 - z0));
+  const X = p => (p.x - (x0 + x1) / 2) * s + W / 2, Z = p => (p.z - (z0 + z1) / 2) * s + H / 2;
+  g.fillStyle = '#1f2d26'; g.fillRect(0, 0, W, H); g.lineJoin = g.lineCap = 'round';
+  const path = () => { g.beginPath(); P.forEach((p, i) => i ? g.lineTo(X(p), Z(p)) : g.moveTo(X(p), Z(p))); g.closePath(); };
+  g.strokeStyle = '#0b110e'; g.lineWidth = 17; path(); g.stroke(); // 縁取り
+  g.strokeStyle = '#d9dde3'; g.lineWidth = 11; path(); g.stroke(); // コース
+  const a = P[0], t = track.t[0], nx = t.z, nz = -t.x;              // スタートライン(赤)
+  g.strokeStyle = '#ff3b30'; g.lineWidth = 5; g.beginPath(); g.moveTo(X(a) - nx * 12, Z(a) - nz * 12); g.lineTo(X(a) + nx * 12, Z(a) + nz * 12); g.stroke();
+  const q = P[30], u = track.t[30]; g.fillStyle = '#ff3b30'; g.beginPath(); // 進行方向の矢印
+  g.moveTo(X(q) + u.x * 13, Z(q) + u.z * 13); g.lineTo(X(q) - u.x * 7 + u.z * 8, Z(q) - u.z * 7 - u.x * 8); g.lineTo(X(q) - u.x * 7 - u.z * 8, Z(q) - u.z * 7 + u.x * 8); g.fill();
+  return cv;
+}
+function makeThumb() { // 読み込んだ3Dモデルから、車の画像を作る
+  const W = 1280, H = 720, out = document.createElement('canvas'); out.width = 640; out.height = 360;
+  const sc = new THREE.Scene(); sc.background = new THREE.Color(0x232d3b);
+  sc.add(new THREE.HemisphereLight(0xdfe9ff, 0x2a3038, 1.4));
+  const dl = new THREE.DirectionalLight(0xffffff, 2.8); dl.position.set(5, 7, 6); sc.add(dl);
+  const cm = new THREE.PerspectiveCamera(22, W / H, 0.5, 80); cm.position.set(5.6, 1.45, 6.4); cm.lookAt(0, 0.6, 0.2); // 左前から見た角度
+  const p0 = carObj.position.clone(), r0 = carObj.rotation.clone();
+  carObj.position.set(0, 0, 0); carObj.rotation.set(0, 0, 0, 'YXZ');
+  wheels.forEach(w => { w.piv.rotation.y = 0; w.spin.rotation.x = 0; if (w.blur) w.blur.visible = false; if (w.rim) w.rim.visible = true; });
+  scene.remove(carObj); sc.add(carObj);
+  renderer.setPixelRatio(1); renderer.setSize(W, H, false); renderer.render(sc, cm);
+  const g = out.getContext('2d'); g.imageSmoothingQuality = 'high'; g.drawImage(renderer.domElement, 0, 0, 640, 360); // 2倍で描いて縮小(ギザギザ対策)
+  sc.remove(carObj); scene.add(carObj); carObj.position.copy(p0); carObj.rotation.copy(r0);
+  renderer.setPixelRatio(pr); fit();
+  return out;
+}
+const courseCards = makeCards($('courseList'), COURSES, () => go('car'));
+const carCards = makeCards($('carList'), CARS, () => go('race'));
+courseCards[0].setImage(drawMap(pts)); carCards[0].box.textContent = '読み込み中…';
+$('btnStart').onclick = () => go('course'); $('btnStart').disabled = false; // 準備ができたらSTARTを押せるように
+$('bMenu').onclick = () => go('title');
+document.querySelectorAll('.back').forEach(b => { b.onclick = () => go(b.dataset.to); });
+go('title');
+
 const dr = new DRACOLoader(); dr.setDecoderPath('https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/libs/draco/gltf/');
 const loader = new GLTFLoader(); loader.setDRACOLoader(dr);
-loader.load('PorscheGT3Rrexy.glb', g => { try { buildCar(g.scene); } catch (e) { fail('車の準備でエラー: ' + e.message); } },
-  e => { msg.textContent = '車を読み込み中… ' + (e.loaded / 1e6).toFixed(1) + ' MB'; },
+loader.load('PorscheGT3Rrexy.glb', g => {
+  try { buildCar(g.scene); } catch (e) { fail('車の準備でエラー: ' + e.message); return; }
+  $('loadNote').textContent = '車を準備中…'; carCards[0].box.textContent = '準備中…';
+  setTimeout(() => { // 文字を表示してから、車の画像づくり(数秒かかることがある)
+    try { carCards[0].setImage(makeThumb()); } catch (e) { console.warn(e); carCards[0].box.textContent = ''; }
+    ready = true; resetCar(true); $('loadNote').textContent = '';
+    if (waiting) startRace();
+  }, 60);
+},
+  e => { const t = '読み込み中… ' + (e.loaded / 1e6).toFixed(1) + ' MB'; $('loadNote').textContent = '車を' + t; carCards[0].box.textContent = t; },
   e => fail('車モデルの読み込みに失敗しました。\nPorscheGT3Rrexy.glb が index.html と同じ場所にあるか確認してください。\n' + (e.message || e)));
 
 // ---------- 毎フレームの処理 ----------
@@ -220,6 +291,7 @@ const H = 1 / 240; let acc = 0, last = performance.now(), fc = 0, ft = 0, warm =
 function frame(now) {
   requestAnimationFrame(frame);
   const raw = (now - last) / 1000, dt = Math.min(0.05, raw); last = now;
+  if (phase !== 'race') return; // メニュー中は描かない(省電力)
   if (ready) {
     const tg = key.L - key.R; sIn += (tg - sIn) * Math.min(1, dt * (tg === 0 ? 11 : tg * sIn < 0 ? 8 : 5)); // ハンドルを切る/戻す速さ(大きいほど速い)
     acc += dt; while (acc >= H) { physics(H); acc -= H; }
