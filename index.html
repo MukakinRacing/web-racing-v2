@@ -2,7 +2,7 @@
 <html lang="ja">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="viewport" content="width=device-width,initial-scale=1,minimum-scale=1,maximum-scale=1,user-scalable=no,shrink-to-fit=no,viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <title>Web Racing</title>
 <style>
@@ -12,6 +12,9 @@ body>canvas{display:block;position:fixed;inset:0}
 #spd{font-size:60px;font-weight:700;line-height:1}#spd small{font-size:20px}
 #rpm{width:230px;height:8px;background:#0007;margin:6px 0}#rpmb{height:100%;width:0;background:#4fd}
 #gear,#lap{font-size:18px;white-space:pre;line-height:1.4}
+#ui,.scr,#msg{transform:scale(var(--k,1));transform-origin:0 0;width:calc(100%/var(--k,1));height:calc(100%/var(--k,1))} /* 表示倍率が100%でなくても、同じ大きさで見えるようにする(--kはmain.jsが決める) */
+#ui{position:fixed;left:0;top:0;pointer-events:none}
+#ui button,#ui #panel{pointer-events:auto}
 #msg{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:#000d;font-size:20px;text-align:center;padding:24px;white-space:pre-wrap;z-index:50}
 button{font:inherit;color:#fff;border:2px solid #fff8;background:#fff3;-webkit-tap-highlight-color:transparent;touch-action:none}
 button.on{background:#fffb;color:#000}
@@ -23,7 +26,7 @@ button.on{background:#fffb;color:#000}
 #tools button{padding:8px 12px;border-radius:12px;font-size:15px}
 body.menu #hud,body.menu #tools,body.menu #swh,body.menu .b,body.menu #panel{display:none!important}
 .scr{position:fixed;inset:0;z-index:20;display:none;flex-direction:column;align-items:center;justify-content:center;gap:22px;padding:24px 0;box-sizing:border-box;overflow:auto;background:linear-gradient(160deg,#0a1020,#1a2a48 55%,#0a1020);text-align:center;touch-action:manipulation}
-.scr h1{margin:0;font-size:min(13vw,104px);font-style:italic;font-weight:900;letter-spacing:.02em;text-shadow:0 4px 24px #000a}
+.scr h1{margin:0;font-size:min(calc(13*var(--vw,1vw)),104px);font-style:italic;font-weight:900;letter-spacing:.02em;text-shadow:0 4px 24px #000a}
 .scr h1 span{color:#ff3b30}
 .scr h2{position:absolute;top:24px;left:0;right:0;margin:0;font-size:26px;letter-spacing:.25em;text-shadow:0 2px 12px #000}
 .big:disabled{opacity:.4}
@@ -32,7 +35,7 @@ body.menu #hud,body.menu #tools,body.menu #swh,body.menu .b,body.menu #panel{dis
 .back{position:absolute;left:18px;top:14px;padding:10px 18px;border-radius:14px;font-size:16px}
 .deck{display:flex;align-items:center;gap:22px;overflow-x:auto;width:100%;box-sizing:border-box;padding:56px 40px 76px;touch-action:pan-x;-webkit-overflow-scrolling:touch}
 .deck>:first-child{margin-left:auto}.deck>:last-child{margin-right:auto}
-.cd{--h:min(62vh,520px);flex:none;width:calc(var(--h)*.66);height:var(--h);display:flex;flex-direction:column;padding:0;border-radius:14px;overflow:hidden;background:#1b2027;border:2px solid #fff3;box-shadow:0 14px 40px #0008;color:#fff;text-align:center;font:inherit;filter:brightness(.8);transition:transform .15s,box-shadow .15s,filter .15s;touch-action:pan-x}
+.cd{--h:min(calc(62*var(--vh,1vh)),520px);flex:none;width:calc(var(--h)*.66);height:var(--h);display:flex;flex-direction:column;padding:0;border-radius:14px;overflow:hidden;background:#1b2027;border:2px solid #fff3;box-shadow:0 14px 40px #0008;color:#fff;text-align:center;font:inherit;filter:brightness(.8);transition:transform .15s,box-shadow .15s,filter .15s;touch-action:pan-x}
 .cd.focus{transform:scale(1.06);border-color:#9cc7ff;box-shadow:0 0 0 3px #9cc7ff55,0 20px 60px #000b;filter:none}
 .cd:not(.lock):hover{filter:none}
 .cd:not(.lock):active{transform:scale(1.02)}
@@ -40,12 +43,12 @@ body.menu #hud,body.menu #tools,body.menu #swh,body.menu .b,body.menu #panel{dis
 .cd .im{flex:none;aspect-ratio:4/3;width:100%;background:#0006;display:flex;align-items:center;justify-content:center;font-size:18px;overflow:hidden}
 .cd .im canvas{position:static;width:100%;height:100%;object-fit:cover;display:block}
 .cd .bd{flex:1;min-height:0;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:6px 10px;background:linear-gradient(#2a3140,#1b2027)}
-.cd .nm{font-size:clamp(20px,3.3vh,28px);font-weight:900}
+.cd .nm{font-size:clamp(20px,calc(3.3*var(--vh,1vh)),28px);font-weight:900}
 .cd .sub{font-size:13px;opacity:.7;margin-top:6px}
 .cd .sub:empty{display:none}
 .cd .ft{flex:none;background:#12151a;padding:10px 6px 13px}
 .cd .ft small{display:block;font-size:12px;opacity:.65;margin-bottom:2px}
-.cd .ft b{font-size:clamp(16px,2.7vh,22px)}
+.cd .ft b{font-size:clamp(16px,calc(2.7*var(--vh,1vh)),22px)}
 .cd.lock{filter:grayscale(1) brightness(.55)}
 .cd.lock .im{font-size:44px}
 #swh{position:fixed;left:50%;top:calc(10px + env(safe-area-inset-top));transform:translateX(-50%);text-align:center;pointer-events:none;text-shadow:0 1px 4px #000;font-size:15px}
@@ -60,7 +63,7 @@ body.menu #hud,body.menu #tools,body.menu #swh,body.menu .b,body.menu #panel{dis
 </style>
 </head>
 <body>
-<div id="hud"><div id="spd">0<small> km/h</small></div><div id="rpm"><div id="rpmb"></div></div><div id="gear">GEAR 1</div><div id="lap"></div></div>
+<div id="ui"><div id="hud"><div id="spd">0<small> km/h</small></div><div id="rpm"><div id="rpmb"></div></div><div id="gear">GEAR 1</div><div id="lap"></div></div>
 <div id="swh"><div id="swi"><i></i></div><div id="swd">0°</div></div>
 <div id="tools"><button id="bAs">⚙ アシスト</button><button id="bReset">RESET</button><button id="bMenu">MENU</button></div>
 <div id="panel">
@@ -71,6 +74,7 @@ body.menu #hud,body.menu #tools,body.menu #swh,body.menu .b,body.menu #panel{dis
 </div>
 <button class="b" id="bL">◀</button><button class="b" id="bR">▶</button>
 <button class="b" id="bB">BRAKE</button><button class="b" id="bG">GAS</button><button class="b" id="bH">サイド</button>
+</div>
 <div id="msg" style="display:none"></div>
 <div id="scrTitle" class="scr" style="display:flex"><h1>Web-<span>Racing</span></h1><button class="big" id="btnStart" disabled>START</button><div id="loadNote"></div></div>
 <div id="scrCourse" class="scr"><button class="back" data-to="title">◀ 戻る</button><h2>コース選択</h2><div class="deck" id="courseList"></div></div>
