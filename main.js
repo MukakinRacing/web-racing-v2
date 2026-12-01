@@ -11,6 +11,13 @@ const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const fail = t => { msg.style.display = 'flex'; msg.textContent = t; };
 addEventListener('error', e => fail('エラー: ' + e.message)); // iPadは画面にエラーを出す
 addEventListener('unhandledrejection', e => fail('エラー: ' + ((e.reason && e.reason.message) || e.reason)));
+// 画面の表示倍率が100%でない時(Safariの「ああ」の縮小表示など)でも、ボタンやメニューを同じ大きさで見せる
+function setUiScale() {
+  const k0 = Math.max(innerWidth, innerHeight) / Math.max(screen.width, screen.height), k = k0 > 1.12 ? Math.min(k0, 3) : 1; // 画面より広く表示されている分だけ拡大
+  const st = document.documentElement.style;
+  st.setProperty('--k', k.toFixed(3)); st.setProperty('--vh', (innerHeight / k / 100) + 'px'); st.setProperty('--vw', (innerWidth / k / 100) + 'px');
+}
+setUiScale(); addEventListener('resize', setUiScale);
 
 // ---------- 画面の準備(iPad向けに軽く) ----------
 const renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance' });
