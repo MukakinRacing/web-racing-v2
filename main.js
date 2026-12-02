@@ -20,8 +20,12 @@ function setUiScale() {
 setUiScale(); addEventListener('resize', setUiScale);
 
 // ---------- 画面の準備(iPad向けに軽く) ----------
-const renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance' });
-const maxPR = Math.min(devicePixelRatio, 1.25); let pr = maxPR; // 解像度。重いと自動で下げる
+const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' }); // antialias=ふちのギザギザを減らす
+// 画質: 'auto'=自動(重い時だけ下げる) / 数字=その解像度に固定(2=iPadの画面そのままの細かさ)
+const maxPR = Math.min(devicePixelRatio, 2);
+let quality = 'auto'; try { quality = localStorage.getItem('quality') || 'auto'; } catch (e) { }
+let pr = quality === 'auto' ? 1.5 : Math.min(+quality || 1.5, maxPR);
+if (quality === 'auto') { try { pr = clamp(+localStorage.getItem('pr') || 1.5, 0.75, maxPR); } catch (e) { } } // 前回うまく動いた解像度から始める
 renderer.setPixelRatio(pr);
 renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 0.9;
 Object.assign(renderer.domElement.style, { width: '100%', height: '100%' }); // 画面いっぱいに広げる(大きさはCSS任せ)
@@ -47,13 +51,20 @@ scene.add(sky);
 const tex = (w, h, draw, rep) => {
   const c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d'), w, h);
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping;
-  t.anisotropy = Math.min(4, renderer.capabilities.getMaxAnisotropy()); if (rep) t.repeat.set(rep, rep); return t;
+  t.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy()); if (rep) t.repeat.set(rep, rep); return t;
 };
-const noise = (base, amp) => (g, w, h) => {
-  g.fillStyle = base; g.fillRect(0, 0, w, h);
-  for (let i = 0; i < w * h / 3; i++) { const v = (Math.random() - .5) * amp / 255; g.fillStyle = v > 0 ? `rgba(255,255,255,${v})` : `rgba(0,0,0,${-v})`; g.fillRect(Math.random() * w, Math.random() * h, 1.5, 1.5); }
+// 細かいザラザラ模様(アスファルト・芝)をピクセル単位で作る。r,g,b=基本の色 / amp=ザラザラの強さ / spots=大きめのムラの数
+const grain = (r, g, b, amp, spots) => (c, w, h) => {
+  const im = c.createImageData(w, h), d = im.data;
+  for (let i = 0, k = 0; i < w * h; i++, k += 4) { const n = (Math.random() - 0.5) * amp; d[k] = r + n; d[k + 1] = g + n; d[k + 2] = b + n; d[k + 3] = 255; }
+  c.putImageData(im, 0, 0);
+  for (let i = 0; i < spots; i++) { // ふちがぼやけた丸いムラ(明るい/暗い)
+    const x = Math.random() * w, y = Math.random() * h, r = 6 + Math.random() * 22, gr = c.createRadialGradient(x, y, 0, x, y, r), light = Math.random() < 0.5;
+    gr.addColorStop(0, light ? 'rgba(255,255,255,0.05)' : 'rgba(0,0,0,0.09)'); gr.addColorStop(1, light ? 'rgba(255,255,255,0)' : 'rgba(0,0,0,0)');
+    c.fillStyle = gr; c.fillRect(x - r, y - r, 2 * r, 2 * r);
+  }
 };
-const ground = new THREE.Mesh(new THREE.PlaneGeometry(5000, 5000).rotateX(-Math.PI / 2), new THREE.MeshLambertMaterial({ map: tex(128, 128, noise('#44702f', 70), 500) }));
+const ground = new THREE.Mesh(new THREE.PlaneGeometry(5000, 5000).rotateX(-Math.PI / 2), new THREE.MeshLambertMaterial({ map: tex(512, 512, grain(66, 110, 46, 44, 500), 500) }));
 ground.position.y = -0.05; scene.add(ground);
 
 // ---------- オリジナルコース(約3.8km) ----------
@@ -78,9 +89,9 @@ function strip(fn, mat, vs) { // コースに沿った帯(道路・縁石・壁)
   scene.add(new THREE.Mesh(g, mat));
 }
 const dbl = THREE.DoubleSide, po = { polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 };
-const stripe = tex(8, 64, g => { g.fillStyle = '#d02424'; g.fillRect(0, 0, 8, 32); g.fillStyle = '#eee'; g.fillRect(0, 32, 8, 32); });
+const stripe = tex(16, 256, g => { g.fillStyle = '#d02424'; g.fillRect(0, 0, 16, 128); g.fillStyle = '#eee'; g.fillRect(0, 128, 16, 128); });
 const line = new THREE.MeshBasicMaterial({ color: 0xf4f4f4, side: dbl, ...po });
-strip(flat(-HW, HW, 0), new THREE.MeshLambertMaterial({ map: tex(256, 256, noise('#3a3a40', 60)), side: dbl }), 14); // 路面
+strip(flat(-HW, HW, 0), new THREE.MeshLambertMaterial({ map: tex(1024, 1024, grain(58, 58, 64, 40, 1500)), side: dbl }), 14); // 路面
 strip(flat(HW - 0.55, HW - 0.2, 0.01), line, 10); strip(flat(-HW + 0.2, -HW + 0.55, 0.01), line, 10);        // 白線
 const kerb = new THREE.MeshLambertMaterial({ map: stripe, side: dbl });
 strip(flat(HW, HW + 1.2, 0.01), kerb, 6); strip(flat(-HW - 1.2, -HW, 0.01), kerb, 6);                          // 縁石
@@ -126,6 +137,14 @@ for (const [id, k] of AS) {
   el.addEventListener('change', () => { car[k] = el.checked; try { const o = {}; for (const [, k2] of AS) o[k2] = car[k2]; localStorage.setItem('assist', JSON.stringify(o)); } catch (e) { } });
 }
 $('bAs').onclick = () => { const p = $('panel'); p.style.display = p.style.display === 'block' ? 'none' : 'block'; };
+// 画質(解像度)の選択。選んだ状態はこの端末に保存される
+const aQ = $('aQ'), prNow = $('prNow'), showPR = () => { prNow.textContent = '現在 ×' + pr.toFixed(2); };
+aQ.value = quality; if (aQ.value !== quality) { quality = 'auto'; aQ.value = 'auto'; }
+aQ.addEventListener('change', () => {
+  quality = aQ.value; try { localStorage.setItem('quality', quality); } catch (e) { }
+  if (quality !== 'auto') { pr = Math.min(+quality, maxPR); renderer.setPixelRatio(pr); } showPR();
+});
+showPR();
 
 // ---------- 車モデル(GLB)の読み込みと、タイヤ等の取り付け ----------
 const wheels = []; let carObj;
@@ -136,17 +155,17 @@ function buildCar(model) {
   const cp = find(/^COCKPIT_HR/); if (cp) for (const k of cp.children.slice()) if (!/Windshield|Windows|Glass|STEER|SEAT|DASH_PANEL/i.test(k.name)) cp.remove(k);
   drop(find(/^CINTURE/)); drop(find(/^WIPER/));
   for (const d of [find(/^DOOR_L/), find(/^DOOR_R/)]) if (d) for (const k of d.children.slice()) if (/INT_|REBIT|TRAV|DOBRADICA/.test(k.name)) d.remove(k);
-  // 2) 大きなテクスチャを1024pxに縮小(iPadのメモリ対策) + 反射用の環境マップ
+  // 2) 大きなテクスチャを2048pxまでに縮小(iPadのメモリ対策。4096pxの車体の模様は2048pxになる) + 反射用の環境マップ
   const seen = new Set();
   const shrink = t => {
-    const im = t.image; if (!im || !(im.width > 1024) || seen.has(t)) return; seen.add(t);
-    const c = document.createElement('canvas'); c.width = 1024; c.height = Math.max(1, Math.round(im.height * 1024 / im.width));
+    const im = t.image, big = im ? Math.max(im.width, im.height) : 0; if (!(big > 2048) || seen.has(t)) return; seen.add(t);
+    const c = document.createElement('canvas'); c.width = Math.max(1, Math.round(im.width * 2048 / big)); c.height = Math.max(1, Math.round(im.height * 2048 / big));
     c.getContext('2d').drawImage(im, 0, 0, c.width, c.height); t.image = c; t.needsUpdate = true;
   };
   const env = new THREE.PMREMGenerator(renderer).fromScene(new RoomEnvironment(), 0.04).texture;
   model.traverse(o => {
     if (!o.isMesh) return;
-    for (const m of [].concat(o.material)) { for (const k in m) if (m[k] && m[k].isTexture) shrink(m[k]); if (m.isMeshStandardMaterial) { m.envMap = env; m.envMapIntensity = 1; } }
+    for (const m of [].concat(o.material)) { for (const k in m) if (m[k] && m[k].isTexture) { shrink(m[k]); m[k].anisotropy = 4; } if (m.isMeshStandardMaterial) { m.envMap = env; m.envMapIntensity = 1; } }
   });
   // 3) 大きさと位置を実車に合わせる(ホイールベース2.78m、重心を原点、タイヤ底面を地面に)
   model.updateMatrixWorld(true);
@@ -312,7 +331,11 @@ function frame(now) {
     fc++; ft += raw; // 重い時は解像度を自動で下げる(処理落ち対策)
     if (ft > 1.5) {
       const f = fc / ft; fc = 0; ft = 0;
-      if (++warm > 3) { if (f < 45 && pr > 0.6) { pr = Math.max(0.6, pr - 0.15); renderer.setPixelRatio(pr); } else if (f > 58 && pr < maxPR) { pr = Math.min(maxPR, pr + 0.05); renderer.setPixelRatio(pr); } }
+      if (quality === 'auto' && ++warm > 3) {
+        const old = pr;
+        if (f < 50 && pr > 0.75) pr = Math.max(0.75, pr - 0.1); else if (f > 58.5 && pr < maxPR) pr = Math.min(maxPR, pr + 0.05);
+        if (pr !== old) { renderer.setPixelRatio(pr); showPR(); try { localStorage.setItem('pr', pr.toFixed(2)); } catch (e) { } }
+      }
     }
   }
   showCam(dt);
