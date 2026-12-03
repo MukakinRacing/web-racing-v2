@@ -20,10 +20,11 @@ function setUiScale() {
 setUiScale(); addEventListener('resize', setUiScale);
 
 // ---------- 画面の準備(iPad向けに軽く) ----------
-const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' }); // antialias=ふちのギザギザを減らす
-// 画質: 'auto'=自動(重い時だけ下げる) / 数字=その解像度に固定(2=iPadの画面そのままの細かさ)
+let AA = true; try { AA = localStorage.getItem('aa') !== '0'; } catch (e) { } // ギザギザ防止(設定で切り替え。切り替えると再読み込み)
+const renderer = new THREE.WebGLRenderer({ antialias: AA, powerPreference: 'high-performance' });
+// 画質: 数字=その解像度に固定(初期値1.5。2=iPadの画面そのままの細かさ) / 'auto'=自動(重い時だけ下げる)
 const maxPR = Math.min(devicePixelRatio, 2);
-let quality = 'auto'; try { quality = localStorage.getItem('quality') || 'auto'; } catch (e) { }
+let quality = '1.5'; try { quality = localStorage.getItem('quality') || '1.5'; } catch (e) { }
 let pr = quality === 'auto' ? 1.5 : Math.min(+quality || 1.5, maxPR);
 if (quality === 'auto') { try { pr = clamp(+localStorage.getItem('pr') || 1.5, 0.75, maxPR); } catch (e) { } } // 前回うまく動いた解像度から始める
 renderer.setPixelRatio(pr);
@@ -31,7 +32,8 @@ renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure
 Object.assign(renderer.domElement.style, { width: '100%', height: '100%' }); // 画面いっぱいに広げる(大きさはCSS任せ)
 document.body.prepend(renderer.domElement);
 const scene = new THREE.Scene(); scene.fog = new THREE.Fog(0xcfe3f3, 300, 2200);
-const cam = new THREE.PerspectiveCamera(62, 1, 0.4, 4000);
+const CAM = { dist: 7.25, fov: 68.6, h: 2.2, look: 4 }; // カメラの位置(車の後ろ7.25m・高さ2.2m・視野68.6°)。速度に関係なく固定
+const cam = new THREE.PerspectiveCamera(CAM.fov, 1, 0.4, 4000);
 scene.add(new THREE.HemisphereLight(0xcfe3ff, 0x55633d, 1.2));
 const sun = new THREE.DirectionalLight(0xfff2dd, 2.4); sun.position.set(-300, 400, 200); scene.add(sun);
 const fit = () => { // 描画サイズを、実際に表示されている大きさに合わせる(拡大・縮小・回転しても崩れない)
@@ -122,13 +124,34 @@ addEventListener('keydown', e => { if (KM[e.key]) { if (KM[e.key] === 'B' && !e.
 addEventListener('keyup', e => { if (KM[e.key]) key[KM[e.key]] = 0; });
 
 // ---------- 車の状態 ----------
-const car = new Car(); let idx = N - 8, ready = false, simT = 0, lapStart = null, lastLap = 0, bestLap = 0, lapNo = 0, camYaw = 0;
+const car = new Car(); let idx = N - 8, ready = false, simT = 0, lapStart = null, lastLap = 0, bestLap = 0, lapNo = 0, camYaw = 0, camAz = 0, camEl = 0, camBack = false;
 function resetCar(atStart) { // 今の位置のコース上(またはスタート位置)に戻す
   const i = atStart ? N - 8 : idx, p = pts[i], t = track.t[i]; idx = i; sIn = 0; rev = false;
   car.reset(p.x, p.z, Math.atan2(t.x, t.z)); camYaw = car.yaw; // カメラも車の向きに合わせる
 }
 resetCar(true);
 $('bReset').onclick = () => resetCar();
+// スワイプで視点を回す(横=車のまわりをぐるっと / 縦=高さ)。指を離してもそのまま。「視点戻す」かダブルタップで元に戻る
+const canvasEl = renderer.domElement; canvasEl.style.touchAction = 'none';
+let drag = null, tapAt = -9;
+const camHome = () => { camAz = Math.atan2(Math.sin(camAz), Math.cos(camAz)); camBack = true; };
+canvasEl.addEventListener('pointerdown', e => {
+  if (phase !== 'race' || drag) return;
+  drag = { id: e.pointerId, x: e.clientX, y: e.clientY, t: performance.now(), moved: 0 }; camBack = false;
+  try { canvasEl.setPointerCapture(e.pointerId); } catch (err) { }
+});
+canvasEl.addEventListener('pointermove', e => {
+  if (!drag || e.pointerId !== drag.id) return;
+  const dx = e.clientX - drag.x, dy = e.clientY - drag.y; drag.x = e.clientX; drag.y = e.clientY; drag.moved += Math.abs(dx) + Math.abs(dy);
+  camAz += dx * 0.0065; camEl = clamp(camEl + dy * 0.005, -0.15, 1.1); // 右にスワイプ=車の右側へ回り込む / 下にスワイプ=上から見る
+});
+const dragEnd = e => {
+  if (!drag || e.pointerId !== drag.id) return;
+  const now = performance.now(); if (drag.moved < 10 && now - drag.t < 300) { if (now - tapAt < 350) { camHome(); tapAt = -9; } else tapAt = now; } // ダブルタップ
+  drag = null;
+};
+canvasEl.addEventListener('pointerup', dragEnd); canvasEl.addEventListener('pointercancel', dragEnd);
+$('bCam').onclick = camHome;
 // アシスト(チェックボックス)。選んだ状態はこの端末に保存される
 const AS = [['aTC', 'tc'], ['aABS', 'abs'], ['aSTA', 'sta'], ['aESC', 'esc']];
 let saved = {}; try { saved = JSON.parse(localStorage.getItem('assist') || '{}'); } catch (e) { }
@@ -139,7 +162,9 @@ for (const [id, k] of AS) {
 $('bAs').onclick = () => { const p = $('panel'); p.style.display = p.style.display === 'block' ? 'none' : 'block'; };
 // 画質(解像度)の選択。選んだ状態はこの端末に保存される
 const aQ = $('aQ'), prNow = $('prNow'), showPR = () => { prNow.textContent = '現在 ×' + pr.toFixed(2); };
-aQ.value = quality; if (aQ.value !== quality) { quality = 'auto'; aQ.value = 'auto'; }
+aQ.value = quality; if (aQ.value !== quality) { quality = '1.5'; aQ.value = quality; }
+const aAA = $('aAA'), perf = $('perf'); aAA.checked = AA; // 性能の表示(perf)は、動きが重い時の原因探しに使う
+aAA.addEventListener('change', () => { try { localStorage.setItem('aa', aAA.checked ? '1' : '0'); } catch (e) { } location.reload(); });
 aQ.addEventListener('change', () => {
   quality = aQ.value; try { localStorage.setItem('quality', quality); } catch (e) { }
   if (quality !== 'auto') { pr = Math.min(+quality, maxPR); renderer.setPixelRatio(pr); } showPR();
@@ -207,7 +232,7 @@ function go(p) { // 画面を切り替える。'race' でレース開始
 }
 function startRace() { // レース開始(車の準備ができていなければ、できるまで待つ)
   if (!ready) { waiting = true; msg.style.display = 'flex'; msg.textContent = '車を読み込み中…'; return; }
-  waiting = false; msg.style.display = 'none';
+  waiting = false; msg.style.display = 'none'; camAz = camEl = 0; camBack = false;
   resetCar(true); simT = 0; lapStart = null; lapNo = 0; lastLap = 0; bestLap = 0; acc = 0; last = performance.now();
 }
 function makeCards(listEl, list, onPick) { // GT7風の縦長カード(上:見出し / 画像 / 名前 / 下:情報)を横に並べる。最初のカードが選択中の見た目
@@ -302,9 +327,12 @@ function showCar(dt) {
 }
 function showCam(dt) {
   camYaw += Math.atan2(Math.sin(car.yaw - camYaw), Math.cos(car.yaw - camYaw)) * Math.min(1, dt * 4);
-  const fx = Math.sin(camYaw), fz = Math.cos(camYaw), sp = Math.min(Math.abs(car.kmh), 300), d = 6.6 + sp * 0.006;
-  cam.position.set(car.x - fx * d, 2.2, car.z - fz * d); cam.lookAt(car.x + fx * 4, 1.0, car.z + fz * 4);
-  const fov = 60 + sp * 0.08; if (Math.abs(cam.fov - fov) > 0.2) { cam.fov = fov; cam.updateProjectionMatrix(); }
+  if (camBack) { const k = Math.min(1, dt * 7); camAz -= camAz * k; camEl -= camEl * k; if (Math.abs(camAz) + Math.abs(camEl) < 0.003) { camAz = camEl = 0; camBack = false; } } // 元の視点へゆっくり戻る
+  // 車の中心を軸に、「後ろ上」の位置(距離は固定)を、スワイプした分だけ回す
+  const cy = 0.9, r = Math.hypot(CAM.dist, CAM.h - cy), e = clamp(Math.atan2(CAM.h - cy, CAM.dist) + camEl, 0.03, 1.3), psi = camYaw + Math.PI + camAz;
+  cam.position.set(car.x + Math.sin(psi) * r * Math.cos(e), cy + r * Math.sin(e), car.z + Math.cos(psi) * r * Math.cos(e));
+  const la = CAM.look * Math.max(0, Math.cos(camAz)); // 横や前から見る時は、車の中心を見る
+  cam.lookAt(car.x + Math.sin(camYaw) * la, 1.0, car.z + Math.cos(camYaw) * la);
   sky.position.copy(cam.position);
 }
 const fmt = t => t ? Math.floor(t / 60) + ':' + (t % 60).toFixed(3).padStart(6, '0') : '-:--.---';
@@ -317,9 +345,9 @@ function hud(dt) {
   $('spd').innerHTML = Math.round(Math.abs(car.kmh)) + '<small> km/h</small>';
   $('gear').textContent = 'GEAR ' + (car.gear < 0 ? 'R' : car.gear);
   $('rpmb').style.width = Math.min(100, car.rpm / 90) + '%'; $('rpmb').style.background = car.rpm > 8300 ? '#f44' : '#4fd';
-  $('lap').textContent = (lapNo ? 'LAP ' + lapNo + '  ' + fmt(simT - lapStart) : 'スタートラインまで加速!') + '\nLAST ' + fmt(lastLap) + '   BEST ' + fmt(bestLap) + (rev ? '\nバック中(ボタンを離すと停止)' : Math.abs(car.kmh) < 2 ? '\nブレーキを2回押す(2回目は押し続ける)とバック' : '');
+  $('lap').textContent = (lapNo ? 'LAP ' + lapNo + '  ' + fmt(simT - lapStart) : 'スタートラインまで加速!') + '\nLAST ' + fmt(lastLap) + '   BEST ' + fmt(bestLap) + (rev ? '\nバック中(ボタンを離すと停止)' : Math.abs(car.kmh) < 2 ? '\nブレーキを2回押す(2回目は押し続ける)とバック\n画面をスワイプで視点を回せる(ダブルタップで戻る)' : '');
 }
-const H = 1 / 240; let acc = 0, last = performance.now(), fc = 0, ft = 0, warm = 0;
+const H = 1 / 240; let acc = 0, last = performance.now(), fc = 0, ft = 0, warm = 0, probe = null, noDown = false;
 function frame(now) {
   requestAnimationFrame(frame);
   const raw = (now - last) / 1000, dt = Math.min(0.05, raw); last = now;
@@ -331,9 +359,12 @@ function frame(now) {
     fc++; ft += raw; // 重い時は解像度を自動で下げる(処理落ち対策)
     if (ft > 1.5) {
       const f = fc / ft; fc = 0; ft = 0;
+      perf.textContent = 'FPS ' + f.toFixed(0) + ' / 描画 ' + renderer.info.render.calls + '回 / 三角形 ' + Math.round(renderer.info.render.triangles / 1000) + 'k';
       if (quality === 'auto' && ++warm > 3) {
         const old = pr;
-        if (f < 50 && pr > 0.75) pr = Math.max(0.75, pr - 0.1); else if (f > 58.5 && pr < maxPR) pr = Math.min(maxPR, pr + 0.05);
+        if (probe) { if (f < probe.fps + 4) { pr = probe.pr; noDown = true; } probe = null; } // 下げても軽くならなかったら、元に戻して、もう下げない
+        else if (f < 45 && pr > 1 && !noDown) { probe = { fps: f, pr }; pr = Math.max(1, pr - 0.15); }
+        else if (f > 58.5 && pr < maxPR) pr = Math.min(maxPR, pr + 0.05);
         if (pr !== old) { renderer.setPixelRatio(pr); showPR(); try { localStorage.setItem('pr', pr.toFixed(2)); } catch (e) { } }
       }
     }
