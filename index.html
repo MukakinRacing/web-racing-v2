@@ -62,19 +62,22 @@ body.menu #hud,body.menu #tools,body.menu #swh,body.menu .b,body.menu #panel{dis
 #panel label.q{margin-top:6px;border-top:1px solid #fff3;padding-top:12px}
 #panel select{font:inherit;font-size:16px;margin-left:6px;padding:4px 8px;border-radius:8px;background:#222;color:#fff;border:1px solid #fff5}
 #panel small{opacity:.65;font-size:13px}
+#perf{font-size:12px;opacity:.7;margin:4px 0 6px;white-space:nowrap}
 #panel input{width:22px;height:22px;vertical-align:middle;margin:0 10px 0 0}
 </style>
 </head>
 <body>
 <div id="ui"><div id="hud"><div id="spd">0<small> km/h</small></div><div id="rpm"><div id="rpmb"></div></div><div id="gear">GEAR 1</div><div id="lap"></div></div>
 <div id="swh"><div id="swi"><i></i></div><div id="swd">0°</div></div>
-<div id="tools"><button id="bAs">⚙ 設定</button><button id="bReset">RESET</button><button id="bMenu">MENU</button></div>
+<div id="tools"><button id="bAs">⚙ 設定</button><button id="bCam">視点戻す</button><button id="bReset">RESET</button><button id="bMenu">MENU</button></div>
 <div id="panel">
 <label><input type="checkbox" id="aTC" checked>TCS(トラクションコントロール)</label>
 <label><input type="checkbox" id="aABS" checked>ABS</label>
 <label><input type="checkbox" id="aSTA" checked>ステア補正</label>
 <label><input type="checkbox" id="aESC">横滑り防止(ESC)</label>
 <label class="q">画質 <select id="aQ"><option value="auto">自動</option><option value="2">最高</option><option value="1.5">高</option><option value="1">標準</option></select> <small id="prNow"></small></label>
+<label><input type="checkbox" id="aAA" checked>ギザギザ防止 <small>(切替で再読み込み)</small></label>
+<div id="perf">FPS -</div>
 </div>
 <button class="b" id="bL">◀</button><button class="b" id="bR">▶</button>
 <button class="b" id="bB">BRAKE</button><button class="b" id="bG">GAS</button><button class="b" id="bH">サイド</button>
