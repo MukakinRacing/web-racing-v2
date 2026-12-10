@@ -213,7 +213,10 @@ function buildCar(model) {
     spin.attach(W[k].wh); if (W[k].di) spin.attach(W[k].di);   // タイヤ+ホイール+ブレーキディスクは回る
     if (W[k].su) piv.attach(W[k].su);                          // キャリパー等は回らない(前輪は一緒に切れる)
     const fr = re => find(re, W[k].wh);
-    wheels.push({ piv, spin, rim: fr(new RegExp('^RIM_' + k)), blur: fr(/^RIM_BLUR/) }); // 高速時はブラー用ホイールに切替
+    const wh = { piv, spin, rim: fr(new RegExp('^RIM_' + k)), blur: fr(/^RIM_BLUR/) };
+    // ブレ用ホイール(RIM_BLUR)は、最初から透明(不透明度0)で作られている部品。表示を切り替えると本物のホイールが消えてしまうので、使わずに隠しておく
+    if (wh.blur) wh.blur.visible = false; if (wh.rim) wh.rim.visible = true;
+    wheels.push(wh);
   }
 }
 // ---------- 画面(タイトル → コース選択 → 車選択 → レース) ----------
@@ -322,7 +325,6 @@ function showCar(dt) {
   wheels.forEach((w, i) => {
     ang[i] = (ang[i] + car.w[i] * dt) % (Math.PI * 2); w.spin.rotation.x = ang[i];
     if (i < 2) w.piv.rotation.y = car.swa[i]; // 前輪は内側のほうが大きく切れる(アッカーマン)
-    const fast = Math.abs(car.w[i]) > 60; if (w.blur) w.blur.visible = fast; if (w.rim) w.rim.visible = !fast;
   });
 }
 function showCam(dt) {
